@@ -94,28 +94,312 @@ function signalPaths(C,t,speed=.9){ // pulse transforms circuitry, not decoratio
  for(let x of [-8,-4,0,4,8]){const a=proj(x,-2,3,C),b=proj(x,-2,17,C);stroke(a,b,'#e7533d',Math.max(1,C.zoom*.038),.5,4)}
 }
 function backgroundMachine(t){sky('#071b30','#34536a');for(let i=0;i<65;i++){let x=hash(i,34)*VW,y=hash(i,77)*VH*.65;rect(x,y,2,2,'#d7f8ed',.08+.27*hash(i,4))}mountainSilhouette(t);const bx=VW*.75+100*Math.sin(t*.11),by=150+50*Math.sin(t*.17);ctx.save();ctx.shadowColor='#d7e4b7';ctx.shadowBlur=65;rect(bx,by,58,58,'#f4e8c0',.63);ctx.restore()}
-function shotReveal(t){backgroundMachine(t);const z=mix(-4.5,-18.5,smooth(t/4.7)),v=cam(mix(-.1,1.5,smooth(t/5)),mix(4.9,5.6,smooth(t/5)),z,mix(.01,.28,smooth(t/5)),mix(.02,.12,smooth(t/5)),mix(52,58,smooth(t/5)),VW*.5,VH*.54);machineStructure(t);flush(v);screenPlane(v,t);if(t>2)signalPaths(v,t,.53);frameFinish(.35)}
+// V3 DIRECTED MOTION: each scene advances by physical interaction, not a moving camera over static geometry.
 function aimAt(C,x,y,z,screenY=.53){const v=proj(x,y,z,C);C.ox+=VW*.5-v[0];C.oy+=VH*screenY-v[1];return C}
-function shotCircuit(t){backgroundMachine(t);let q=smooth((t-5)/5.8);
- let C=cam(mix(-8,6,q),mix(10,8,q),mix(-10,-14,q),mix(.4,-.35,q),mix(.66,.62,q),mix(50,63,q),VW*.5,VH*.5);
- aimAt(C,mix(0,1,q),-1.65,mix(14,4,q),.54);
- machineStructure(t);flush(C);screenPlane(C,t);signalPaths(C,t,1.55);
- const pp=proj(mix(8,-3,q),-1.7,mix(17,4,q),C);glow(pp[0],pp[1],4,'#ffedaf');frameFinish(.34)}
-function shotProcessor(t){backgroundMachine(t);const q=smooth((t-10.9)/3.4);
- let C=cam(mix(7,-4,q),mix(6,7,q),mix(-9,-13,q),mix(-.5,.58,q),mix(.48,.65,q),mix(72,66,q),VW*.5,VH*.5);
- aimAt(C,mix(4,-2,q),-1.2,mix(11,5,q),.53);
- machineStructure(t);flush(C);signalPaths(C,t,2.2);screenPlane(C,t);
- let sh=smooth(Math.sin(t*5)*.5+.5);for(let i=0;i<7;i++){let x=mix(80,480,i/6),y=700+Math.sin(i*.8+t*.9)*32;rect(x,y,10,13+sh*13,i%2?'#ff623e':'#ffbb62',.13)}frameFinish(.4)}
-function shotSlow(t){let q=smooth((t-14.3)/4.9),f=(t-14.3)/5.7;let n=Math.sin((t-14.3)*2.6);sky(n>.1?'#567ab0':'#0a1733',n>.1?'#e5a274':'#253e56');clouds(t*9,clamp(n*.6+.45));const sx=VW*.82+Math.cos((t-14.3)*3.2)*98,sy=130+Math.sin((t-14.3)*3.2)*85;rect(sx,sy,50,50,n>.0?'#fff2c1':'#c8dbfa',.9);
- let C=cam(mix(3,-2,q),mix(4.6,8,q),mix(-16,-22,q),mix(-.06,.23,q),mix(.08,.3,q),mix(60,58,q),VW*.5,VH*.55);
- machineStructure(t);flush(C);screenPlane(C,t);signalPaths(C,t,.09);frameFinish(.44);
- // final rack slowly flashes exactly one lamp, while many outside day-night cycles pass
- let light=clamp((t-18.2)*2);if(light>0){let p=proj(6,-1,5,C);glow(p[0],p[1],4+light*4,'#ffdd77',light)}
+function easeOutBack(t){t=clamp(t)-1;return 1+2.25*t*t*t+1.25*t*t}
+function fract(t){return t-Math.floor(t)}
+function pixelTile(x,y,n,mat='stone',shine=0){
+ const c=palette[mat]||palette.stone;
+ rect(x,y,n,n,c[1]);rect(x+2,y+2,n-4,Math.max(3,n*.16),c[0]);
+ rect(x+n-7,y+7,6,n-8,c[2],.62);
+ for(let i=0;i<7;i++){let xx=x+3+hash(i,x,y)*(n-12), yy=y+3+hash(y,x,i)*(n-12),sz=2+hash(i,y,x)*7;
+  rect(xx,yy,sz,sz,hash(i,x*3,y)>.55?'#d4e3d1':'#233139',.08+(i%3)*.025)}
+ if(shine)rect(x+2,y+2,n-4,6,'#ffd18e',shine);
 }
-function render(t){tick=clamp(t,0,D);makeMiniWorld(tick<=14.5?tick:14.5);ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);if(t<5)shotReveal(t);else if(t<10.9)shotCircuit(t);else if(t<14.3)shotProcessor(t);else shotSlow(t);
- // cuts disguised as fast luminous camera speed ramps, not slides / cards
- for(let v of [5,10.9,14.3]){let d=Math.abs(t-v);if(d<.085)rect(0,0,W,H,'#dafcff',Math.pow(1-d/.085,2)*.37)}
+function mineScene(t){
+ ctx.save();let impact=clamp((t-1.65)/.4);let shake=Math.max(0,1-Math.abs(t-1.95)/.24);
+ ctx.translate((hash(Math.floor(t*40),4)-.5)*shake*18,(hash(Math.floor(t*40),7)-.5)*shake*14);
+ let push=1+.10*smooth((t-1.3)/1.4);ctx.translate(W*.5,H*.54);ctx.scale(push,push);ctx.translate(-W*.5,-H*.54);
+ sky('#6baed6','#a0cfe4');
+ for(let i=0;i<4;i++){let x=i*180-70-t*10,y=200+(i%2)*34;rect(x,y,136,22,'#d5e9e8',.65);rect(x+27,y-22,70,22,'#e5f1ee',.65)}
+ // Multiple independently moving depth planes and side-scrolling trees.
+ for(let j=0;j<6;j++){let x=j*130-60-t*7,y=570+(j%3)*35;rect(x+22,y-115,23,149,'#6a523d');for(let k=0;k<3;k++)rect(x+k*16,y-165-k%2*15,86-k*14,65,'#4a7f57',.94)}
+ for(let x=0;x<540;x+=54){pixelTile(x,721,54,'grass');for(let y=775;y<1000;y+=54)pixelTile(x,y,54,y<870?'dirt':'stone')}
+ // Mining wall appears in the foreground: real fracture is visible and persistent.
+ for(let x=332;x<580;x+=62)for(let y=424;y<=728;y+=62){
+   let destroyed=x===332&&y===548&&t>2.0;
+   if(!destroyed)pixelTile(x,y,62,'stone');
+ }
+ // Pixel-art player with separately animated arms / tool; forward lean reacts to impact.
+ let step=smooth(t/.75), px=mix(72,161,step),bob=t<.75?Math.sin(t*22)*3:0,py=719+bob;
+ ctx.save();ctx.translate(px,py);ctx.rotate(-.03*shake);
+ rect(-15,-48,15,48,'#253e79');rect(11,-49,15,49,'#294782');
+ rect(-22,-111,56,68,'#267c9c');rect(-17,-105,40,25,'#4aaec5');
+ rect(-17,-164,54,53,'#ad805e');rect(-20,-174,59,19,'#352a27');rect(-21,-161,14,22,'#352a27');
+ rect(15,-140,6,7,'#152735');rect(31,-140,6,7,'#152735');
+ rect(-38,-109,17,65,'#b3896a');
+ // independent shoulder rotation, strong follow-through, and smears only on swing.
+ ctx.save();ctx.translate(29,-98);
+ let angle=t<.75?-.45:t<1.4?mix(-.85,.6,smooth((t-.75)/.65)):t<1.95?mix(.6,-1.18,smooth((t-1.4)/.55)):-.6+.22*Math.sin(t*13);
+ ctx.rotate(angle);rect(-2,-5,18,68,'#b3896a');rect(11,-68,8,95,'#674d32');
+ rect(-22,-72,55,13,'#a7c9ca');rect(-22,-65,13,13,'#d8e7e1');ctx.restore();ctx.restore();
+ // A fracture grows along connected lines; never a floating decoration.
+ if(t>1.25&&t<2.04){let f=smooth((t-1.25)/.70),cx=361,cy=594;
+ let cracks=[[0,0,29,-21],[0,0,28,20],[0,0,-24,-20],[0,0,-25,21],[0,0,5,-28],[0,0,3,28],[28,20,51,26],[-24,-20,-42,-26]];
+ for(let c of cracks){let a=[cx+c[0],cy+c[1]],b=[mix(a[0],cx+c[2],f),mix(a[1],cy+c[3],f)];stroke(a,b,'#0b1d25',3.3,clamp((f-.05)*1.3));stroke([a[0]+1,a[1]+1],[b[0]+1,b[1]+1],'#f2d7af',1,.23*f)}
+ }
+ // The shattered rock physically travels off the scene and becomes circuit energy.
+ if(t>1.90){let u=clamp((t-1.90)/1.15);
+   for(let i=0;i<45;i++){let x=362+(hash(i,1)-.5)*54,y=596+(hash(i,2)-.5)*55;
+     let dx=(hash(i,3)-.5)*(260+u*220),dy=(hash(i,4)-.5)*260-130*u*u;
+     let fx=x+dx*ease(u),fy=y+dy*ease(u)+u*u*200;
+     let z=(4+hash(i,5)*11)*(1-.7*u);
+     rect(fx,fy,z,z,u>.58?(i%4?'#ff543d':'#ffbd74'):'#829397',1-u*.75);
+     if(u>.55&&i%3===0)glow(fx,fy,3,'#fda567',1-u*.5);
+   }
+ }
+ if(t>2.30){let f=clamp((t-2.3)/.8);ctx.fillStyle=`rgba(255,108,50,${f*.13})`;ctx.fillRect(0,0,W,H)}
+ frameFinish(.18);ctx.restore();
+}
+function machineActive(t,assemble=1){
+ // Machine geometry is assembled in visible pieces, not silently shown already complete.
+ machineStructure(t);
+ // Motorized modules: actual moving piston extensions and sliding copper carriers.
+ for(let k=0;k<9;k++){
+   let x=-8+(k%3)*7,z=5+Math.floor(k/3)*5;
+   let wave=clamp((t-4.55-k*.37)/.23);
+   let lift=.05+Math.max(0,Math.sin(Math.PI*wave))*1.6;
+   if(wave>0){box(x,-.35+lift,z,1.7,.62,1.7,'copper');box(x+.35,.3+lift,z+.35,.95,.36,.95,'amber')}
+ }
+ // A few hefty blocks genuinely slide along the logic bus with different timing.
+ for(let k=0;k<4;k++){
+   const a=clamp((t-6.1-k*.5)/.75);if(a>0){
+     const x=mix(-9,4,ease(a));box(x,-.95,7+k*2,1.5,1.1,1.5,k%2?'gold':'iron');
+   }
+ }
+ // Core module unfolds: moving walls and a raised active platform, centered in shot.
+ let p=clamp((t-8.15)/1.9);
+ for(let i=0;i<4;i++){
+   let a=clamp((p-i*.12)/.50);
+   let x=(-2+i*1.25)*(1+.6*a), yy=-1.15+1.9*ease(a);
+   box(x,yy,8.1,1.18,1.1,1.2,i%2?'cyan':'copper');
+ }
+}
+function chargePath(C,t,at=3.15,speed=1.6){
+ // Causal energy flow: a single pulse forks, powers gate nodes, then converges to output.
+ let u=Math.max(0,(t-at)*speed);
+ const paths=[];
+ for(let j=0;j<4;j++){
+   let z=4+j*3.8;
+   for(let i=0;i<12;i++){
+     let x=-10+i*1.8,active=clamp((u-i*.14-j*.22)/.19);
+     const a=proj(x,-1.75,z,C),b=proj(x+1.6,-1.75,z,C);
+     stroke(a,b,active>.01?'#ff6a32':'#482e30',Math.max(1.5,C.zoom*.062),.3+.64*active,active*6);
+     if(active>.78&&active<1.01){let pos=proj(x+1.5,-1.7,z,C);glow(pos[0],pos[1],2.8,'#fff0b2',1)}
+   }
+ }
+ for(let k=0;k<9;k++){
+   let x=-8+(k%3)*7,z=5+Math.floor(k/3)*5;
+   let progress=clamp((t-4.55-k*.37)/.20);
+   if(progress>0){let q=proj(x+.9,.68+1.3*Math.sin(Math.PI*progress),z+.8,C);glow(q[0],q[1],4+progress*1.5,'#ffcf69',.85)}
+ }
+}
+function flyingBlocks(t,C){
+ // Cubes snap into real circuit positions and settle with overshoot, building the machine from debris.
+ let u=clamp((t-2.9)/1.5);
+ for(let i=0;i<110;i++){
+   let col=i%10,row=Math.floor(i/10), tx=-9+col*2,tz=2+row*1.4;
+   let phase=clamp((u-(i%13)*.036)/.52),a=easeOutBack(phase);
+   if(phase<=0)continue;
+   let x=mix((hash(i,1)-.5)*39,tx,a), z=mix((hash(i,2)-.5)*30-8,tz,a);
+   let y=mix(14+hash(i,3)*7,-1.7,a);
+   box(x,y,z,.57,.45,.57,phase>.83?(i%4===0?'amber':'red'):'stone');
+ }
+}
+function assemblyShot(t){
+ backgroundMachine(t);
+ let u=smooth((t-3.0)/1.5);
+ let C=cam(mix(0,-8,u),mix(18,9,u),mix(-20,-10,u),mix(0,.45,u),mix(.75,.58,u),mix(50,56,u),VW*.50,VH*.52);
+ aimAt(C,0,-.5,9,.52);
+ if(t>3.35){machineActive(t);}
+ flyingBlocks(t,C);flush(C);
+ if(t>3.45){screenPlane(C,t,clamp((t-3.45)/.9));chargePath(C,t,3.35,1.0)}
+ // Bloom emerges from each assembly impact and decays quickly.
+ let k=Math.floor((t-3)*7),phase=fract((t-3)*7);if(k>=0&&phase<.20){let p=proj(-8+(k%10)*1.6,-1.4,3+Math.floor(k/10)*2,C);glow(p[0],p[1],4+phase*32,'#ffb068',.8*(1-phase/.2))}
+ frameFinish(.33);
+}
+function isoModule(x,y,w,h,depth,mat='slate',a=1){
+  const p=palette[mat]||palette.slate;
+  ctx.save();ctx.globalAlpha=a;
+  poly([[x,y],[x+depth,y-depth*.55],[x+w+depth,y-depth*.55],[x+w,y]],p[0]);
+  poly([[x+w,y],[x+w+depth,y-depth*.55],[x+w+depth,y+h-depth*.55],[x+w,y+h]],p[2]);
+  rect(x,y,w,h,p[1]);rect(x+5,y+5,w-10,6,'#cbe3e5',.09);
+  for(let k=0;k<6;k++){
+    const xx=x+hash(k,x)*Math.max(1,w-18)+8,yy=y+hash(k,y)*Math.max(1,h-12)+6;
+    rect(xx,yy,3+hash(k,7)*7,3+hash(k,9)*3,'#0c2028',.16);
+  }
+  ctx.restore();
+}
+function macroAtmosphere(t){
+ sky('#071423','#133442');mountainSilhouette(t);
+ let grad=ctx.createRadialGradient(260,450,80,260,450,590);
+ grad.addColorStop(0,'#6ad2c10d');grad.addColorStop(1,'#030a17c9');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+ // Repeating steel ribs anchor the cutaway to the same Minecraft machine.
+ for(let k=0;k<10;k++){
+   let y=k*120-40;
+   poly([[0,y],[45,y-17],[45,y+7],[0,y+25]],'#1b3340',.8);
+   poly([[W,y],[W-45,y-17],[W-45,y+7],[W,y+25]],'#1b3340',.8);
+ }
+}
+function routeGlow(points,progress,width=6){
+ ctx.save();ctx.lineWidth=width;ctx.lineJoin='bevel';ctx.lineCap='square';
+ ctx.strokeStyle='#402b2e';ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.stroke();
+ ctx.lineWidth=width*1.08;ctx.strokeStyle='#ff6d38';ctx.shadowBlur=16;ctx.shadowColor='#f04c2e';ctx.beginPath();
+ const seg=points.length-1;for(let i=0;i<seg;i++){
+  let a=clamp((progress*seg-i));if(a<=0)break;
+  let end=[mix(points[i][0],points[i+1][0],a),mix(points[i][1],points[i+1][1],a)];
+  if(!i)ctx.moveTo(...points[i]);ctx.lineTo(...end);
+ }
+ ctx.stroke();ctx.restore();
+ const i=Math.min(points.length-2,Math.floor(clamp(progress,0,.9999)*(points.length-1)));
+ const a=fract(clamp(progress,0,.9999)*(points.length-1));let x=mix(points[i][0],points[i+1][0],a),y=mix(points[i][1],points[i+1][1],a);
+ if(progress>0&&progress<1){glow(x,y,7,'#fff0a6');for(let j=1;j<=4;j++){let u=clamp(progress-j*.022);let ix=Math.min(points.length-2,Math.floor(u*(points.length-1))),k=fract(u*(points.length-1));let ex=mix(points[ix][0],points[ix+1][0],k),ey=mix(points[ix][1],points[ix+1][1],k);glow(ex,ey,Math.max(1,5-j),'#ff7a3a',.25)}}
+}
+function relayBlock(x,y,active,pulse){
+ const r=clamp(active),lift=Math.sin(Math.PI*clamp(pulse))*17;
+ isoModule(x,y+lift,91,80,19,'slate');
+ isoModule(x+12,y+14+lift,67,50,8,'iron');
+ // Two 3D toggle contacts physically move when powered.
+ for(let i=0;i<2;i++){
+  let h=12+(i===0?24*r:24*(1-r));
+  isoModule(x+22+i*27,y+55-h+lift,14,h,6,r>.6?'copper':'obsidian');
+ }
+ if(r>.08){
+  rect(x+32,y+15+lift,32,6,'#ffb46b',.34+r*.55);
+  glow(x+54,y+20+lift,3+r*4,'#ffc266',r);
+ }
+}
+function piston(x,y,side,reach,lit){
+ // Piston housing with a shaft that moves independently from the housing.
+ let w=112, h=114,dx=side*reach;
+ isoModule(x,y,w,h,23,'obsidian');
+ for(let k=0;k<3;k++)rect(x+16,y+15+k*25,w-36,13,'#506b7a',.85);
+ if(side===1){isoModule(x+64+dx,y+32,54,50,9,'iron');isoModule(x+100+dx,y+21,35,71,12,lit?'gold':'wood')}
+ else{isoModule(x-54+dx,y+32,54,50,9,'iron');isoModule(x-71+dx,y+21,35,71,12,lit?'gold':'wood')}
+ if(lit)glow(side===1?x+106+dx:x-60+dx,y+56,6,'#ffd18e',.6);
+}
+function circuitryShot(t){
+ macroAtmosphere(t);const a=t-4.65;
+ // A real signal enters from the shattered block and travels through three distinct repeaters.
+ const u=clamp(a/2.7);
+ const input=[[18,795],[100,795],[100,660],[208,660],[208,550],[333,550],[333,422],[512,422]];
+ routeGlow(input,u,8);
+ let delay=[.32,.84,1.33,1.85];
+ const relays=[[78,655],[170,539],[297,411],[410,290]];
+ relays.forEach(([x,y],i)=>{
+    const power=clamp((a-delay[i])/.18);let thump=clamp((a-delay[i])/.20);
+    relayBlock(x,y,power,thump);
+ });
+ // The relay powers pistons. Their visible squeeze, thump and release make timing legible without labels.
+ const gate=clamp((a-1.64)/.52),open=clamp((a-2.36)/.39);
+ const strength=gate*(1-open),p=Math.sin(Math.PI*clamp(strength));
+ piston(-35,179,1,82*strength,gate>.4);
+ piston(458,179,-1,82*strength,gate>.4);
+ const cy=253;
+ isoModule(224,214,79,79,20,'copper');
+ if(gate>.12){let sc=12+35*clamp((gate-.12)/.58);glow(264,cy,sc*.16,'#fff3b1',gate*(1-open*.6));
+  // Compression shock rings expand from the actual contact point, not decorative particles.
+  for(let i=0;i<2;i++){let r=(gate-.48-i*.12)*130;if(r>0&&r<80){ctx.save();ctx.strokeStyle='#efc882';ctx.globalAlpha=(1-r/90)*.30;ctx.lineWidth=4;ctx.beginPath();ctx.ellipse(264,253,r,r*.55,0,0,7);ctx.stroke();ctx.restore()}}
+ }
+ // Charged output emerges only after contact, and runs upward into the processor.
+ const out=clamp((a-2.20)/.80);
+ routeGlow([[264,215],[264,157],[340,157],[340,76],[510,76]],out,7);
+ frameFinish(.13);
+}
+function processorShot(t){
+ macroAtmosphere(t);let a=t-8.05;
+ // The completed signal becomes a stream of physical tiles that build the computing grid.
+ const col=7,row=7,sz=45,pad=6,offX=90,offY=328;
+ const assemble=clamp(a/1.25);
+ for(let iy=0;iy<row;iy++)for(let ix=0;ix<col;ix++){
+   let id=iy*col+ix,phase=clamp((assemble-id*.010)/.58),e=easeOutBack(phase);
+   if(phase<=0)continue;
+   let tx=offX+ix*(sz+pad),ty=offY+iy*(sz+pad);
+   let fx=tx+(ix%2?-1:1)*(220+hash(id,1)*140)*(1-e),fy=ty+(hash(id,2)-.5)*520*(1-e);
+   const power=a>1.1&&((Math.floor((a-1.1)*10)+iy*2+ix)%11<3);
+   let kind=power?'amber':(id%6===0?'copper':'slate');
+   isoModule(fx,fy,sz,sz,8,kind,.95);
+   if(power&&phase>.9)glow(fx+sz/2,fy+sz/2,5,'#ffe3a2',.55);
+ }
+ // Moving piston jaws compress each computation row, synchronized with the glowing cells.
+ let power=clamp((a-.65)/.9),squeeze=(Math.sin(Math.max(0,a-.65)*13)+1)*.5*power;
+ piston(-82,452,1,44*squeeze,a>1.0);
+ piston(500,452,-1,44*squeeze,a>1.0);
+ // Data leaves the grid as distinct pixel packets, and physically forms the next displayed image.
+ if(a>1.45){let u=clamp((a-1.45)/1.45);
+   for(let i=0;i<24;i++){
+     let delay=i*.032,pr=clamp((u-delay)/.48);
+     if(pr<=0)continue;
+     let x=mix(110+(i%7)*52,265+(hash(i,8)-.5)*125,ease(pr));
+     let y=mix(340+Math.floor(i/7)*55,-45+hash(i,9)*100,ease(pr));
+     let size=mix(10,4,pr);
+     rect(x,y,size,size,i%3?'#91f5db':'#ffd49b',1-pr*.25);
+     if(pr>.4&&i%3===0)stroke([x,y],[x-5,y+23],'#9ef8e0',2,.25);
+   }
+ }
+ // A beam delivers the result to the screen rather than a hard unrelated cut.
+ let feed=clamp((a-2.55)/.5);
+ routeGlow([[265,325],[265,250],[265,180],[265,70],[265,-20]],feed,8);
+ frameFinish(.16);
+}
+
+function outputShot(t){
+ backgroundMachine(t);
+ let q=smooth((t-11.6)/3.6);
+ let C=cam(mix(5,.2,q),mix(9,4.2,q),mix(-14,-15,q),mix(-.35,.02,q),mix(.40,.03,q),mix(56,63,q),VW*.5,VH*.53);
+ aimAt(C,0,5.2,.3,.54);
+ machineActive(t);flush(C);
+ const reveal=clamp((t-11.7)/1.55);
+ if(reveal>0){screenPlane(C,t,reveal);
+  // Output materializes in a staggered, directional pixel sweep from physical Redstone processing.
+  const A=proj(-5.75,9.35,.09,C),B=proj(5.7,9.35,.09,C),F=proj(-5.75,2.15,.09,C);
+  let dx=B[0]-A[0],dy=B[1]-A[1],ex=F[0]-A[0],ey=F[1]-A[1];
+  ctx.save();ctx.setTransform(dx/320,dy/320,ex/208,ey/208,A[0],A[1]);
+  let revealX=Math.floor(reveal*320/8)*8;
+  if(revealX<320){ctx.fillStyle='#09151e';ctx.fillRect(revealX,0,320-revealX,208)}
+  for(let i=0;i<16;i++){let x=revealX+i*3-24;if(x>=0&&x<320){ctx.fillStyle=i%2?'#91fff0':'#6fb6df';ctx.globalAlpha=(1-i/16)*.22;ctx.fillRect(x,0,2,208)}}
+  ctx.restore();}
+ chargePath(C,t,9.85,2.0);
+ let p=proj(-.3,5.8,.03,C);glow(p[0],p[1],Math.max(3,10*(1-reveal)),'#d7fff4',1-reveal*.8);
+ frameFinish(.32);
+}
+function timelapseShot(t){
+ // Animated sky cycles while the game struggles to update the next tiny screen region.
+ let cyc=(t-15.25)*3.1,day=(Math.sin(cyc*2.0)+1)*.5;
+ sky(day>.55?'#35749a':'#06152e',day>.55?'#c18567':'#24384a');
+ let sx=W*.5+Math.cos(cyc*1.25)*180, sy=190-Math.sin(cyc*1.25)*128;
+ ctx.save();ctx.shadowBlur=50;ctx.shadowColor=day>.5?'#ffe7a2':'#e0f0fd';rect(sx,sy,36,36,day>.5?'#ffe5a2':'#c1d1e4');ctx.restore();
+ mountainSilhouette(t);clouds(t*9,day);
+ let q=smooth((t-15.25)/4.75);
+ let C=cam(mix(0,-2,q),mix(4.6,7,q),mix(-16,-19,q),mix(.02,.17,q),mix(.05,.22,q),mix(69,58,q),VW*.5,VH*.53);
+ machineActive(t);flush(C);
+ // freeze the gameplay frame; the huge computer has updated only one chunk by the end.
+ makeMiniWorld(14.65+clamp((t-18.7)/1.6)*.31);
+ screenPlane(C,t);
+ // Sequential very slow visual tick, as opposed to the rapid physical cycles outside.
+ const r=clamp((t-18.7)/1.15), A=proj(-5.5,9.2,.08,C),B=proj(5.4,9.2,.08,C),F=proj(-5.5,2.35,.08,C);
+ if(r>0){let px=mix(A[0],B[0],.40),py=mix(A[1],F[1],.48),s=5+12*ease(r);rect(px,py,s,s,'#abf2e1',.19*r);glow(px+s*.5,py+s*.5,2,'#dbffb3',r)}
+ // One dormant logic lamp flashes only after all the outside transitions.
+ if(t>19.25){let p=proj(7,-1,5,C);glow(p[0],p[1],4,'#ffe499',clamp((t-19.25)*6))}
+ frameFinish(.31);
+}
+function render(t){
+ tick=clamp(t,0,D);ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);
+ if(t<3.05){mineScene(t)}
+ else if(t<4.65){makeMiniWorld(6+t*.17);assemblyShot(t)}
+ else if(t<8.05){makeMiniWorld(8+(t-4.65)*.36);circuitryShot(t)}
+ else if(t<11.60){makeMiniWorld(10+(t-8.05)*.22);processorShot(t)}
+ else if(t<15.25){makeMiniWorld(11+(t-11.60)*.65);outputShot(t)}
+ else timelapseShot(t);
+ // Short context-linked speed smears: the cut is triggered by impact, power surge or output.
+ for(let cut of [3.05,4.65,8.05,11.60,15.25]){
+   let d=Math.abs(t-cut);if(d<.13){let a=clamp(1-d/.13);rect(0,0,W,H,cut===3.05?'#fff1ba':'#8eece8',a*a*.25);
+     for(let i=0;i<8;i++){let x=((i*73+Math.round(t*540))%W),h=70+i*24;
+       rect(x-3,H*.5-h/2,3,h,'#ffffff',a*.10)}
+   }
+ }
 }
 window.renderAt=render;render(0);
-window.__timelines=window.__timelines||{};if(window.gsap){let data={t:0};let tl=gsap.timeline({paused:true});tl.to(data,{t:D,duration:D,ease:'none',onUpdate:()=>render(data.t)},0);window.__timelines.main=tl;}else{window.__timelines.main={totalTime(t){render(t);return this},seek(t){render(t);return this},duration(){return D}}}
+window.__timelines=window.__timelines||{};
+window.__timelines.main={totalTime(t){render(t);return this},seek(t){render(t);return this},duration(){return D}};
 </script></body></html>
