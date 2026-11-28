@@ -1,0 +1,91 @@
+name: Minecraft in Minecraft — HyperFrames render
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "minecraft/**"
+      - ".github/workflows/minecraft-hyperframes.yml"
+permissions:
+  contents: read
+concurrency:
+  group: minecraft-no-text-hyperframes
+  cancel-in-progress: true
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout animation composition
+        uses: actions/checkout@v4
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Install pinned HyperFrames and offline GSAP
+        working-directory: minecraft
+        run: |
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund hyperframes@0.8.4 gsap@3.14.2
+          cp node_modules/gsap/dist/gsap.min.js gsap.min.js
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("index.html")
+          s=p.read_text()
+          s=s.replace("https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js", "./gsap.min.js")
+          assert 'data-width="540" data-height="960"' in s
+          assert 'window.__timelines.main' in s
+          assert '<canvas id="movie"' in s
+          p.write_text(s)
+          PY
+      - name: Render procedural 3D animation through HyperFrames
+        working-directory: minecraft
+        timeout-minutes: 30
+        run: |
+          mkdir -p renders
+          ./node_modules/.bin/hyperframes lint .
+          ./node_modules/.bin/hyperframes render . --output renders/hyperframes-minecraft.mp4 --quality high --workers 2 --no-browser-gpu
+      - name: Encode 9 by 16 H.264 MP4
+        working-directory: minecraft
+        run: |
+          ffmpeg -hide_banner -loglevel error -y -i renders/hyperframes-minecraft.mp4 -vf scale=720:1280:flags=lanczos -r 24 -t 22 -c:v libx264 -crf 18 -preset medium -pix_fmt yuv420p -an -movflags +faststart renders/CruzanX-Minecraft-NoText.mp4
+          ffmpeg -v error -i renders/CruzanX-Minecraft-NoText.mp4 -f null -
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate -show_entries format=duration -of json renders/CruzanX-Minecraft-NoText.mp4
+          test -s renders/CruzanX-Minecraft-NoText.mp4
+      - name: Upload verified Short
+        uses: actions/upload-artifact@v4
+        with:
+          name: Minecraft-NoText-MP4
+          path: minecraft/renders/CruzanX-Minecraft-NoText.mp4
+          retention-days: 7
+          if-no-files-found: error
+  publish:
+    needs: render
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Minecraft-NoText-MP4
+          path: renders
+      - name: Publish verified Minecraft Short
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: minecraft-hyperframes-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          test -s renders/CruzanX-Minecraft-NoText.mp4
+          gh release create "$TAG" "renders/CruzanX-Minecraft-NoText.mp4#CruzanX-Minecraft-NoText.mp4" --target "${{ github.sha }}" --title "Minecraft — text-free voxel cinematic" --notes "22-second CruzanX 9:16 procedural voxel Short. Rendered via HyperFrames and GSAP. No title cards, subtitles or text overlays."
+          URL="https://github.com/$GH_REPO/releases/download/$TAG/CruzanX-Minecraft-NoText.mp4"
+          curl --fail --location "$URL" --output downloaded.mp4
+          cmp renders/CruzanX-Minecraft-NoText.mp4 downloaded.mp4
+          echo "$URL" >> "$GITHUB_STEP_SUMMARY"
