@@ -1,0 +1,55 @@
+{
+  "title": "Minecraft INSIDE Minecraft",
+  "format": "vertical 9:16",
+  "output": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 24,
+    "duration_seconds": 27,
+    "audio": "not included - insert @cruz-v recording and retime"
+  },
+  "source_references": [
+    "https://www.youtube.com/watch?v=-BP7DhHTU-I",
+    "https://www.minecraft.net/pt-br/article/-minecraftception"
+  ],
+  "voiceover": "Yo, somebody built Minecraft… INSIDE Minecraft. Nah, I'm serious. They used Redstone—you know, the stuff people use for automatic doors—to build an actual computer. Then they got that computer to run a tiny Minecraft-like game. You can break blocks and build stuff. But here's the crazy part: without speeding it up, ONE frame could take days. Bro built Minecraft inside Minecraft… just to invent loading screens again.",
+  "scene_timeline": [
+    {
+      "start": 0,
+      "end": 4.5,
+      "name": "Immediate nested Minecraft reveal",
+      "visual": "original illustrated block landscape seen inside a physical game monitor; quick push-in"
+    },
+    {
+      "start": 4.5,
+      "end": 10,
+      "name": "Redstone becomes a computer",
+      "visual": "block components assembled; circuit paths physically connect, avoid generic holograms"
+    },
+    {
+      "start": 10,
+      "end": 15.6,
+      "name": "Mini-game boots",
+      "visual": "zoom into computer's low-resolution display with simplified playable world"
+    },
+    {
+      "start": 15.6,
+      "end": 21,
+      "name": "Break blocks and build",
+      "visual": "show block breaking and placement; no fake source gameplay claims"
+    },
+    {
+      "start": 21,
+      "end": 27,
+      "name": "One frame could take days",
+      "visual": "physical clock, frozen game screen, comedic nested loading punchline; hard cut"
+    }
+  ],
+  "accuracy_notes": [
+    "2022 project by sammyuri and collaborators, not a new 2026 event",
+    "A simplified Minecraft-like game, not an unmodified full Minecraft client",
+    "The creator says normal Redstone would take days per frame; used MCHPRS speed-up",
+    "Original vector/voxel-style illustrations are not claimed as authentic gameplay"
+  ],
+  "status": "visual draft; voiceover not yet supplied"
+}
