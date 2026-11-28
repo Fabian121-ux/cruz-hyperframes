@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=540, height=960">
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+<style>*{box-sizing:border-box}html,body{margin:0;width:540px;height:960px;overflow:hidden;background:#080f1b}canvas{display:block;width:540px;height:960px;image-rendering:auto}#root{position:relative;width:540px;height:960px;overflow:hidden}</style></head>
+<body><div id="root" data-composition-id="main" data-start="0" data-duration="22" data-width="540" data-height="960" data-fps="24"><canvas id="movie" class="clip" data-start="0" data-duration="22" data-track-index="0" width="540" height="960"></canvas></div>
+<script>
+// CRUZANX: an original, deterministic, text-free voxel film. Animated assets only.
+const W=540,H=960,D=22, c=document.getElementById('movie'),ctx=c.getContext('2d',{alpha:false});
+ctx.imageSmoothingEnabled=false;
+const lerp=(a,b,t)=>a+(b-a)*t,clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),smooth=t=>{t=clamp(t);return t*t*(3-2*t)},ease=(t)=>1-Math.pow(1-clamp(t),3);
+const mix=(a,b,t)=>a.map((x,i)=>lerp(x,b[i],t));
+const hash=(a,b=0,d=0)=>{let z=Math.sin(a*127.1+b*311.7+d*74.7)*43758.545;return z-Math.floor(z)};
+let TIME=0;
+function fill(poly,color,alpha=1){ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.moveTo(poly[0][0],poly[0][1]);for(let i=1;i<poly.length;i++)ctx.lineTo(poly[i][0],poly[i][1]);ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.restore()}
+function line(a,b,color,width=2,alpha=1,glow=0){ctx.save();ctx.globalAlpha=alpha;ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';if(glow){ctx.shadowColor=color;ctx.shadowBlur=glow}ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.restore()}
+function rect(x,y,w,h,color,alpha=1){ctx.save();ctx.globalAlpha=alpha;ctx.fillStyle=color;ctx.fillRect(x,y,w,h);ctx.restore()}
+function glowDot(x,y,r,col){ctx.save();ctx.shadowColor=col;ctx.shadowBlur=r*4;ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.restore()}
+function gradSky(top,bottom){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,top);g.addColorStop(1,bottom);ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
+function vignette(){let g=ctx.createRadialGradient(W*.5,H*.48,H*.18,W*.5,H*.48,H*.72);g.addColorStop(0,'#0000');g.addColorStop(.75,'#0001');g.addColorStop(1,'#000b');ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
+function getCam(cx,cy,cz,yaw,pitch,scale,offsetY=0){return {cx,cy,cz,yaw,pitch,scale,ox:W/2,oy:H*.54+offsetY}}
+function project(x,y,z,C){let dx=x-C.cx,dy=y-C.cy,dz=z-C.cz;let sn=Math.sin(C.yaw),cs=Math.cos(C.yaw);let xx=dx*cs-dz*sn,dd=dx*sn+dz*cs;let sc=C.scale;return [C.ox+xx*sc,C.oy+(dd*Math.sin(C.pitch)-dy*Math.cos(C.pitch))*sc,dd]}
+function palette(kind){return ({grass:['#7cad3c','#477c3b','#365f30'],dirt:['#81604a','#6f4d38','#543f34'],stone:['#73868c','#505d6a','#3a454d'],wood:['#a17b49','#745331','#604529'],leaf:['#63a74c','#377c39','#285b2c'],obsidian:['#334157','#1b2639','#172335'],red:['#cc4741','#8b2b32','#601c29'],amber:['#eec46c','#ae7629','#856131'],blue:['#58cbf1','#2675ab','#214267'],black:['#34414a','#202934','#131c2a'],sand:['#d9c18a','#b39a65','#937c4b'],screen:['#182a32','#111e28','#0d1720'],metal:['#8299a5','#4d6978','#3f5363']})[kind]||['#808d91','#54606b','#404b52']}
+const sceneCubes=[];
+function cube(x,y,z,w,h,d,kind='stone',extra=0){sceneCubes.push({x,y,z,w,h,d,kind,extra})}
+function drawCube(o,C){let {x,y,z,w,h,d,kind,extra}=o,cl=palette(kind);
+ let p=(a,b,e)=>project(a,b,e,C);let A=p(x,y+h,z),B=p(x+w,y+h,z),E=p(x+w,y+h,z+d),F=p(x,y+h,z+d),a=p(x,y,z+d),b=p(x+w,y,z+d),g=p(x+w,y,z);
+ // The voxel camera is angled toward positive X and positive Z.
+ fill([F,E,b,a],cl[2]);fill([B,E,b,g],cl[1]);fill([A,B,E,F],cl[0]);
+ // Subtle top facets / pixels look like physically lit block texture rather than flat diagrams.
+ if(C.scale>8){let px=lerp(A[0],E[0],.55),py=lerp(A[1],E[1],.55);let ww=Math.max(.8,Math.min(3,C.scale*.08));rect(px,py,ww,ww,kind==='grass'?'#bed772':kind==='red'?'#ffd189':'#ffffff',kind==='grass'?.25:.12)}
+ if(kind==='red'||kind==='amber'){let q=p(x+w*.5,y+h+.04,z+d*.5);glowDot(q[0],q[1],Math.max(1,C.scale*.075),kind==='red'?'#fb654f':'#ffd36b')}
+}
+function flushCubes(C){sceneCubes.sort((a,b)=>{let ds=Math.sin(C.yaw),dc=Math.cos(C.yaw);return ((a.x+a.w*.5-C.cx)*ds+(a.z+a.d*.5-C.cz)*dc)-((b.x+b.w*.5-C.cx)*ds+(b.z+b.d*.5-C.cz)*dc)});for(let q of sceneCubes)drawCube(q,C);sceneCubes.length=0}
+function blockTerrain(kind='overworld'){
+ for(let x=-10;x<=10;x++)for(let z=-9;z<=10;z++){
+  const wave=Math.sin(x*.47)*.4+Math.cos(z*.63)*.3, y=Math.round(wave), terrainKind=hash(x,z)<.075?'sand':'grass';
+  cube(x,y-1,z,1,1,1,'dirt');cube(x,y,z,1,.35,1,terrainKind)
+ }
+ for(let [x,z] of [[-5,-2],[5,4],[-6,5],[6,-5],[1,-7]]){
+  for(let k=0;k<3;k++)cube(x,1+k,z,.9,1,.9,'wood');
+  for(let ox=-1;ox<=1;ox++)for(let oz=-1;oz<=1;oz++)for(let ky=3;ky<=4;ky++)if(hash(ox+2*x,oz+2*z,ky)>.12)cube(x+ox,ky,z+oz,1,1,1,'leaf')
+ }
+}
+function player(C,x,y,z,t,s=1){ // full 3D block-character continuously walking or mining
+ const leg=Math.sin(t*8)*.28,arm=Math.sin(t*8+1.4)*.23;
+ cube(x-.24*s,y,z,.22*s,(.74+leg)*s,.28*s,'blue');cube(x+.03*s,y,z,.22*s,(.74-leg)*s,.28*s,'blue');
+ cube(x-.25*s,y+.75*s,z-.04*s,.52*s,.7*s,.34*s,'blue');
+ cube(x-.28*s,y+1.47*s,z-.1*s,.56*s,.56*s,.45*s,'sand');
+ cube(x-.46*s,y+1.02*s+arm*s,z-.03*s,.16*s,.55*s,.25*s,'sand');cube(x+.30*s,y+1.02*s-arm*s,z-.03*s,.16*s,.55*s,.25*s,'sand');
+}
+function overworld(t,fade=1){gradSky('#274d81','#9bcae5');
+ // day light and pixel clouds moving in time
+ const sunX=402-t*13,sunY=166+t*7;rect(sunX,sunY,68,68,'#fff4bf',.9);
+ for(let i=0;i<7;i++){let x=(i*137-t*16)%700-90,y=110+(i%4)*75;rect(x,y,85,22,'#e8f2fc',.5);rect(x+18,y-14,48,18,'#e8f2fc',.5)}
+ let C=getCam(lerp(0,1.4,smooth(t/3)),1.7,0, .78+t*.06, .6,lerp(22,35,ease(t/3)), 50+30*Math.sin(t*.5));
+ blockTerrain();player(C,-.4,.6,.1,t,2.15);
+ // redstone trail that draws attention and becomes the match cut into the electronics
+ for(let i=0;i<9;i++)cube(i*.52-2.5,.38,3.1,.34,.11,.4,i<2?'amber':'red');
+ flushCubes(C);
+ for(let i=0;i<8;i++){let s=project(i*.52-2.4,.62,3.3,C),e=project((i+1)*.52-2.4,.62,3.3,C);line(s,e,'#ff7d42',Math.max(1,C.scale*.08),.7,12)}
+ let p=project(lerp(-2.4,1.7,(t*.9)%1),.65,3.3,C);glowDot(p[0],p[1],4,'#ff6256');vignette();}
+function makeMotherboard(){
+ for(let x=-12;x<=12;x++)for(let z=-14;z<=14;z++){
+  if((x+z)%4===0||Math.abs(x)<4&&Math.abs(z)<3){cube(x,-1,z,1,.5,1,'black')}
+  else if(hash(x,z)>.76)cube(x,-1,z,1,.35,1,'stone');
+ }
+ // Repeated redstone signal lanes along the CPU body, physical in-game components
+ for(let z=-12;z<=12;z+=3){for(let x=-10;x<=10;x++){if(Math.abs(x)%5!==0)cube(x,-.37,z, .65,.14,.65,'red')};for(let x=-9;x<=9;x+=5){cube(x,-.24,z, .5,.36,.5,'metal')}}
+ for(let x=-10;x<=10;x+=5){for(let z=-10;z<=10;z+=1.4)if(hash(x,z)>.2)cube(x,-.3,z,.46,.1,.45,'red')}
+ // Stacked logic cores and memory banks, cooling-like rows built from voxels
+ for(let x=-5;x<=5;x+=2.2)for(let z=-5;z<=5;z+=2.2){cube(x,-.1,z,1.5,.7,1.5,'obsidian');cube(x+.18,.6,z+.18,1.12,.22,1.12,hash(x,z)>.4?'blue':'amber')}
+ for(let x=-10;x<=-7;x+=1)for(let z=-12;z<=12;z+=1.7)cube(x,-.15,z,.72,.65,.75,'metal');
+ for(let x=8;x<=10;x+=1)for(let z=-12;z<=12;z+=2.3)cube(x,-.15,z,.62,.7,.68,'amber');
+}
+function drawPulseLines(C,t){ctx.save();ctx.globalCompositeOperation='screen';
+ for(let z=-12;z<=12;z+=3){let st=project(-10,-.14,z+.3,C),en=project(10,-.14,z+.3,C);line(st,en,'#ff321a',Math.max(1,C.scale*.08),.75,14);
+ let u=(t*.35+(z+13)*.053)%1,p=project(-10+20*u,-.08,z+.3,C);glowDot(p[0],p[1],Math.max(1,C.scale*.25),'#ffcc69');}
+ for(let x=-10;x<=10;x+=5){let st=project(x+.2,-.1,-10,C),en=project(x+.2,-.1,10,C);line(st,en,'#ff5f39',Math.max(1,C.scale*.055),.6,8)}ctx.restore()}
+function computerWorld(t){gradSky('#111b39','#142334');
+ const q=smooth((t-3.3)/5), c1=getCam(-2.6,0.4,-4,.85,.62,18,180),c2=getCam(2,.35,1,.56,.63,27,72);let C={};for(let k of ['cx','cy','cz','yaw','pitch','scale','ox','oy'])C[k]=lerp(c1[k],c2[k],q);
+ // distant architectural parallax stars and massive industrial machine
+ ctx.save();for(let i=0;i<75;i++){let x=hash(i,1)*W,y=hash(i,5)*H,op=.08+.12*hash(i,3);rect(x,y,1.5,1.5,'#7ac1d6',op)}ctx.restore();
+ makeMotherboard();flushCubes(C);drawPulseLines(C,t);
+ // moving pulses jump from one lane to another: a recognizable instruction flow
+ for(let i=0;i<16;i++){let u=(t*.46+i/16)%1, x=lerp(-9,9,u),z= i%4*5.5-9;let p=project(x,.82,z,C);glowDot(p[0],p[1],Math.max(1,C.scale*.11),i%3===0?'#58dfff':'#ffdd5d')}
+ vignette()}
+const px=document.createElement('canvas');px.width=128;px.height=128;const pc=px.getContext('2d');pc.imageSmoothingEnabled=false;
+function pixelGame(t,freeze=false){pc.fillStyle='#c9ddc5';pc.fillRect(0,0,128,128);let sky='#c9ddc5',ink='#334d41',mid='#7d9688';
+ // retro 2-tone game rendering, deliberately 96x64-like and recognizably playable
+ pc.fillStyle=mid;pc.fillRect(0,73,128,55);pc.fillStyle=ink;pc.fillRect(0,82,128,46);
+ for(let x=0;x<128;x+=8){let yy=76+(Math.floor(Math.sin(x*.16)*1.7))*5;pc.fillStyle=x%3===0?'#6e8878':'#95ab99';pc.fillRect(x,yy,8,10)}
+ // tree + trunk, with leafy pixel mass
+ pc.fillStyle='#334d41';pc.fillRect(93,36,8,42);pc.fillStyle='#698a68';pc.fillRect(81,28,31,25);pc.fillRect(86,19,20,14);pc.fillStyle='#334d41';pc.fillRect(92,70,8,7);
+ // hillside cave with one block removed by the miner
+ pc.fillStyle=ink;pc.fillRect(7,69,42,26);pc.fillStyle=mid;pc.fillRect(4,66,42,8);pc.fillRect(11,61,24,8);
+ let dig=freeze?0:Math.max(0,Math.floor((t-12.8)/1.3));if(dig>0){pc.fillStyle=sky;pc.fillRect(44,79,9,9);pc.fillStyle=mid;pc.fillRect(44,88,9,5)}
+ // minecraft avatar with moving pixel pickaxe
+ let cx=lerp(24,61,clamp((t-12.8)/2.5)),cy=63;pc.fillStyle=ink;pc.fillRect(cx,cy-14,9,9);pc.fillStyle=mid;pc.fillRect(cx,cy-4,9,15);pc.fillStyle=ink;pc.fillRect(cx+1,cy+11,2,11);pc.fillRect(cx+6,cy+11,2,11);
+ if(t>14.2&&!freeze){pc.save();pc.translate(cx+10,cy-3);pc.rotate(-.45+Math.sin(t*8)*.5);pc.fillStyle=ink;pc.fillRect(0,-9,3,24);pc.fillRect(-8,-9,17,4);pc.restore()}
+ // block fragments fly after contact, never labels
+ if(t>15&&!freeze){for(let i=0;i<11;i++){let k=t-15,xx=55+(hash(i,3)-.5)*k*30,yy=79-(hash(i,4)*k*30)+k*k*8;pc.fillStyle=i%2?'#66846d':'#304c40';pc.fillRect(xx,yy,3,3)}}
+ // bottom pixel hotbar: world prop, not a text panel
+ pc.strokeStyle=mid;pc.lineWidth=1;for(let i=0;i<6;i++)pc.strokeRect(27+i*13,110,12,12);pc.fillStyle=ink;pc.fillRect(32,115,4,4);
+}
+function displayScene(t){gradSky('#131f35','#050c16');
+ const q=smooth((t-9)/3.9);
+ // Monumental block-built computer monitor, camera rises then zooms INTO screen
+ const base=getCam(0,0,0,.38,.11,22,0),end=getCam(0,0,0,.04,.03,46,110);
+ const C={};for(const k of ['cx','cy','cz','yaw','pitch','scale','ox','oy'])C[k]=lerp(base[k],end[k],q);
+ for(let x=-7;x<=7;x++)for(let y=-8;y<=7;y++){
+  if(x===-7||x===7||y===-8||y===7)cube(x,y,-1,1,1,1,'obsidian');
+  if((x+y)%4===0&&(Math.abs(y)===7||Math.abs(x)===7))cube(x,y,-.25,1,.3,.35,'red');
+ }
+ for(let x=-8;x<=8;x++)cube(x,-8.7,-1,.93,.6,2,'metal');
+ // supporting 3D brick machinery behind the display
+ for(let x=-8;x<=8;x+=1.2)for(let z=0;z<4;z+=1.2)cube(x,-9,z,1,.6,1,'black');
+ flushCubes(C);pixelGame(13,false);
+ // Project the actual animated game to the redstone display's physical plane.
+ const A=project(-6.3,6.1,.05,C),B=project(6.3,6.1,.05,C),F=project(-6.3,-7.2,.05,C);
+ ctx.save();ctx.shadowBlur=30;ctx.shadowColor='#87debd';ctx.setTransform((B[0]-A[0])/128,(B[1]-A[1])/128,(F[0]-A[0])/128,(F[1]-A[1])/128,A[0],A[1]);ctx.imageSmoothingEnabled=false;ctx.drawImage(px,0,0,128,128);ctx.restore();
+ ctx.save();ctx.globalAlpha=.07;for(let y=0;y<H;y+=5)rect(0,y,W,1,'#000');ctx.restore();vignette()}
+function insideGame(t){gradSky('#c9ddc5','#8fa68f');let u=smooth((t-12.5)/.9),sc=lerp(4,5,u); // whole-world pixel view
+ pixelGame(t,false);ctx.save();ctx.imageSmoothingEnabled=false;
+ // pixel camera push and horizontal pan while an avatar physically mines
+ let dx=-60-(t-12.5)*8,dy=H*.13;
+ ctx.translate(dx,dy);ctx.scale(sc,sc);ctx.drawImage(px,0,0);ctx.restore();
+ // cinematic sunlight and dust from the blocks; no words, symbols, titles or UI text.
+ for(let i=0;i<13;i++){let xx=hash(i,8)*W,yy=(hash(i,12)*H+t*19*(i%3+1))%H;rect(xx,yy,3,3,'#e7e1b7',.10)}vignette()}
+function slowComputer(t){gradSky('#11172b','#090c1c');
+ // freeze the tiny game image while redstone pulses crawl and daylight/time races outside
+ let q=smooth((t-18)/1.6);let C=getCam(0,0,0,lerp(.14,.67,q),lerp(.08,.42,q),lerp(32,21,q),80);
+ for(let x=-8;x<=8;x++)for(let y=-8;y<=7;y++)if(x===-8||x===8||y===-8||y===7)cube(x,y,-1,1,1,1,'obsidian');
+ flushCubes(C);pixelGame(14,true);const A=project(-7,6,.05,C),B=project(7,6,.05,C),F=project(-7,-7,.05,C);
+ ctx.save();ctx.setTransform((B[0]-A[0])/128,(B[1]-A[1])/128,(F[0]-A[0])/128,(F[1]-A[1])/128,A[0],A[1]);ctx.imageSmoothingEnabled=false;ctx.drawImage(px,0,0,128,128);ctx.restore();
+ // A live signal advances an absurdly short distance despite a fast-moving celestial cycle.
+ const u=(t-18)/4, start=project(-6.6,-9,2,C),end=project(6.6,-9,2,C);line(start,end,'#a82c23',Math.max(2,C.scale*.14),1,18);
+ let p=project(-6.6+13.2*u,-9,2,C);glowDot(p[0],p[1],Math.max(2,C.scale*.25),'#ff6244');
+ let angle=(t-18)*Math.PI*1.7,x=270+135*Math.cos(angle),y=170+120*Math.sin(angle);ctx.save();ctx.shadowColor='#ffeea8';ctx.shadowBlur=20;rect(x,y,48,48,'#f5e8a8',.85);ctx.restore();
+ vignette();}
+function render(t){TIME=clamp(t,0,D);ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);if(t<3.7)overworld(t);else if(t<9.25)computerWorld(t);else if(t<12.7)displayScene(t);else if(t<18)insideGame(t);else slowComputer(t);
+ // Short motion-blur flash at motivated camera transitions, never a slide/card.
+ for(let at of [3.7,9.25,12.7,18]){let dt=Math.abs(t-at);if(dt<.11)rect(0,0,W,H,'#d4faff',Math.pow(1-dt/.11,2)*.52)}
+}
+window.renderAt=render;render(0);
+window.__timelines=window.__timelines||{};
+if(window.gsap){let st={t:0},tl=gsap.timeline({paused:true});tl.to(st,{t:D,duration:D,ease:'none',onUpdate:()=>render(st.t)},0);window.__timelines.main=tl;}
+else{window.__timelines.main={totalTime(t){render(t);return this},seek(t){render(t);return this},duration(){return D}}}
+</script></body></html>
