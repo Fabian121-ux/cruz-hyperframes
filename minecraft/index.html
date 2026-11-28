@@ -401,5 +401,5 @@ function render(t){
 }
 window.renderAt=render;render(0);
 window.__timelines=window.__timelines||{};
-window.__timelines.main={totalTime(t){render(t);return this},seek(t){render(t);return this},duration(){return D}};
+if(window.gsap){const clock={t:0};const tl=gsap.timeline({paused:true});tl.to(clock,{t:D,duration:D,ease:'none',onUpdate:()=>render(clock.t)},0);window.__timelines.main=tl;}else{window.__timelines.main={totalTime(t){render(t);return this},seek(t){render(t);return this},duration(){return D}};}
 </script></body></html>
