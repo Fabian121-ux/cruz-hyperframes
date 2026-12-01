@@ -1,0 +1,114 @@
+name: Render Gemini Minecraft True 3D
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "gemini-minecraft/**"
+      - ".github/workflows/render-gemini-minecraft.yml"
+
+concurrency:
+  group: gemini-minecraft-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install video tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg brotli
+          command -v google-chrome || command -v chromium || command -v chromium-browser
+
+      - name: Unpack Gemini 3D source code
+        run: |
+          base64 --decode < gemini-minecraft/source.tar.br.b64 | brotli --decompress | tar -xf - -C gemini-minecraft
+          test -s gemini-minecraft/src/main.js
+          test -s gemini-minecraft/render.mjs
+
+      - name: Install Three.js, GSAP and Chromium automation
+        working-directory: gemini-minecraft
+        run: npm install --no-audit --no-fund
+
+      - name: Check all JavaScript files and local imports
+        working-directory: gemini-minecraft
+        run: npm run check
+
+      - name: Render short 3D smoke test
+        working-directory: gemini-minecraft
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)" npm run render:test
+
+      - name: Render full 23-second 720x1280 MP4
+        working-directory: gemini-minecraft
+        run: CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)" npm run render:full
+
+      - name: Verify final file, timing, codec and geometry
+        run: |
+          test -s gemini-minecraft/output/CruzanX-Minecraft-True3D.mp4
+          ffmpeg -hide_banner -loglevel error -i gemini-minecraft/output/CruzanX-Minecraft-True3D.mp4 -f null -
+          python3 - <<'PY'
+          import json, subprocess
+          path='gemini-minecraft/output/CruzanX-Minecraft-True3D.mp4'
+          info=json.loads(subprocess.check_output([
+            'ffprobe','-v','error','-of','json','-show_streams','-show_format',path],text=True))
+          video=next(s for s in info['streams'] if s['codec_type']=='video')
+          duration=float(info['format']['duration'])
+          assert video['codec_name']=='h264',video['codec_name']
+          assert (video['width'],video['height'])==(720,1280),(video['width'],video['height'])
+          assert video['r_frame_rate']=='24/1',video['r_frame_rate']
+          assert 22.9<=duration<=23.1,duration
+          print('VERIFIED:',path,'duration',duration,'fps',video['r_frame_rate'])
+          PY
+
+      - name: Save sample frames for visual inspection
+        run: |
+          mkdir -p gemini-minecraft/review
+          for t in 1 5 8 12 16 19 22; do
+            ffmpeg -hide_banner -loglevel error -y -ss "$t" -i gemini-minecraft/output/CruzanX-Minecraft-True3D.mp4 -frames:v 1 "gemini-minecraft/review/${t}s.jpg"
+          done
+
+      - name: Upload MP4 and review frames
+        uses: actions/upload-artifact@v4
+        with:
+          name: CruzanX-Gemini-Minecraft-True3D-MP4
+          path: |
+            gemini-minecraft/output/CruzanX-Minecraft-True3D.mp4
+            gemini-minecraft/review/*.jpg
+          retention-days: 14
+          if-no-files-found: error
+
+  publish:
+    needs: render
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: CruzanX-Gemini-Minecraft-True3D-MP4
+          path: delivery
+
+      - name: Create release with downloadable MP4
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: gemini-minecraft-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          FILE="$(find delivery -type f -name CruzanX-Minecraft-True3D.mp4 -print -quit)"
+          test -n "$FILE" && test -s "$FILE"
+          gh release create "$TAG" "$FILE#CruzanX-Minecraft-True3D.mp4" --target "${{ github.sha }}" --title "CruzanX Minecraft — Gemini True 3D" --notes "23 seconds; 720x1280; 24 FPS; silent visual cut; no on-screen text."
+          URL="https://github.com/$GH_REPO/releases/download/$TAG/CruzanX-Minecraft-True3D.mp4"
+          curl -fL --retry 3 "$URL" --output verified-download.mp4
+          cmp "$FILE" verified-download.mp4
+          echo "Download: $URL" >> "$GITHUB_STEP_SUMMARY"
